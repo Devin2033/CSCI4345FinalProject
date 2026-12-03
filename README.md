@@ -1,14 +1,12 @@
 # Cross-Device Drop
 
-Final project for CSCI 4345 Computer Networks. 
+Final project for CSCI 4345 Computer Networks.
 
-## Purpose
-
-Cross-Device Drop is a browser app for sharing files, photos, and text between Windows, macOS, Android, and iPadOS on the same Wi-Fi. Open the same link on both devices to share without installing an app or creating an account.
+A browser app for sending files and text between Windows, macOS, Android, and iPad on the same Wi-Fi. No install, no account, no cloud upload.
 
 ## How it works
 
-A Node.js WebSocket server introduces nearby devices and relays connection setup messages. Once connected, the browsers send data directly over an encrypted WebRTC DataChannel. The receiver checks each file's integrity with SHA-256.
+A small Node.js WebSocket server introduces devices on the same network and relays connection setup messages. The browsers then connect directly with WebRTC, so data goes device to device (SCTP over DTLS over UDP), never through the server. Each received file is checked with SHA-256.
 
 ## Class concepts
 
@@ -18,4 +16,23 @@ A Node.js WebSocket server introduces nearby devices and relays connection setup
 - **Chunking and flow control.** Files are sent in 16 KB chunks. The sender pauses when its buffer fills and resumes as the buffer drains.
 - **Integrity and packet analysis.** SHA-256 checks the received file. Wireshark shows the connection setup and encrypted traffic between devices.
 
-**Status:** In development.
+## Run it
+
+Requires Node.js 20+.
+
+```sh
+npm run setup        # install dependencies
+npm run dev:server   # terminal 1: signaling server (port 3000)
+npm run dev:client   # terminal 2: website at https://localhost:5173
+```
+
+On other devices on the same Wi-Fi, open `https://<this computer's IP>:5173` and accept the self-signed certificate warning. If a device can't load the page, allow Node.js through the firewall on private networks.
+
+Production: `npm run build`, then `npm start` (serves the site and signaling on `PORT`).
+
+## Code
+
+- `server/index.js`: signaling server (groups devices by public IP, relays messages)
+- `client/src/peer.js`: WebRTC connection and DataChannel
+- `client/src/signaling.js`: WebSocket client
+- `client/src/main.js`: UI and wiring

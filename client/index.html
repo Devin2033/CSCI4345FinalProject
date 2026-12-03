@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Cross-Device Drop</title>
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <header>
+      <h1>Cross-Device Drop</h1>
+      <div class="me">
+        <span id="status" class="dot" title="Signaling server: connecting"></span>
+        <button id="my-name" class="link" title="Tap to rename">…</button>
+      </div>
+    </header>
+
+    <main>
+      <section>
+        <h2>Nearby devices</h2>
+        <ul id="peers"></ul>
+        <p id="empty" class="hint">Searching… Open this page on another device on the same Wi-Fi.</p>
+      </section>
+
+      <section>
+        <h2>Log</h2>
+        <pre id="log"></pre>
+      </section>
+    </main>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
