@@ -4,6 +4,8 @@ Final project for CSCI 4345 Computer Networks.
 
 A browser app for sending files and text between Windows, macOS, Android, and iPad on the same Wi-Fi. No install, no account, no cloud upload.
 
+**Live demo:** https://crossdrop-gwjb.onrender.com (first load may take up to a minute). Open it on two devices on the same Wi-Fi.
+
 ## How it works
 
 A small Node.js WebSocket server introduces devices on the same network and relays connection setup messages. The browsers then connect directly with WebRTC, so data goes device to device (SCTP over DTLS over UDP), never through the server. Each received file is checked with SHA-256.
