@@ -20,13 +20,46 @@
         <h2>Nearby devices</h2>
         <ul id="peers"></ul>
         <p id="empty" class="hint">Searching… Open this page on another device on the same Wi-Fi.</p>
+        <p class="hint small">Tap a device to send files or text. On a computer you can also drop files on a device or press Ctrl/Cmd+V to paste.</p>
       </section>
 
-      <section>
-        <h2>Log</h2>
-        <pre id="log"></pre>
+      <section id="texts-section" hidden>
+        <h2>Received text</h2>
+        <ul id="texts"></ul>
       </section>
+
+      <section id="transfers-section" hidden>
+        <h2>Transfers</h2>
+        <ul id="transfers"></ul>
+      </section>
+
+      <details id="log-section">
+        <summary>Connection log</summary>
+        <pre id="log"></pre>
+      </details>
     </main>
+
+    <input id="file-input" class="visually-hidden" type="file" multiple />
+
+    <dialog id="offer-dialog">
+      <h3 id="offer-title"></h3>
+      <ul id="offer-files"></ul>
+      <div class="dialog-actions">
+        <button id="offer-decline" type="button">Decline</button>
+        <button id="offer-accept" type="button" class="primary">Accept</button>
+      </div>
+    </dialog>
+
+    <dialog id="text-dialog">
+      <form method="dialog">
+        <h3 id="text-title"></h3>
+        <textarea id="text-input" rows="4" placeholder="Text or link"></textarea>
+        <div class="dialog-actions">
+          <button value="cancel" type="submit">Cancel</button>
+          <button value="send" type="submit" class="primary">Send</button>
+        </div>
+      </form>
+    </dialog>
 
     <script type="module" src="/src/main.js"></script>
   </body>

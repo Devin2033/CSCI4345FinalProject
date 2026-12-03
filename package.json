@@ -1,11 +1,14 @@
 {
   "name": "crossdrop",
   "private": true,
+  "engines": {
+    "node": ">=20"
+  },
   "scripts": {
     "setup": "npm install --prefix server && npm install --prefix client",
     "dev:server": "npm run dev --prefix server",
     "dev:client": "npm run dev --prefix client",
-    "build": "npm run setup && npm run build --prefix client",
+    "build": "npm ci --prefix server && npm ci --include=dev --prefix client && npm run build --prefix client",
     "start": "node server/index.js"
   }
 }

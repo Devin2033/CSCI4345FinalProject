@@ -1,4 +1,4 @@
-/* Bare-bones M1 styling. Real UI comes after transfers work. */
+/* Simple, phone-first styling. Big tap targets: half the test devices are touchscreens. */
 :root {
   --bg: #f6f7f9;
   --fg: #1c1e21;
@@ -6,6 +6,7 @@
   --card: #fff;
   --border: #d9dce1;
   --accent: #2563eb;
+  --accent-fg: #fff;
   --ok: #16a34a;
   --bad: #dc2626;
 }
@@ -17,6 +18,9 @@
     --card: #1f2226;
     --border: #33373d;
     --accent: #60a5fa;
+    --accent-fg: #0b1220;
+    --ok: #4ade80;
+    --bad: #f87171;
   }
 }
 
@@ -38,42 +42,103 @@ header {
 }
 h1 { font-size: 1.2rem; margin: 0; }
 h2 { font-size: 1rem; margin: 0 0 8px; color: var(--muted); }
+h3 { font-size: 1.05rem; margin: 0 0 12px; }
 main { max-width: 720px; margin: 0 auto; padding: 16px; }
 section { margin-bottom: 24px; }
+ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 
 .me { display: flex; align-items: center; gap: 8px; }
 .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--muted); }
 .dot.on { background: var(--ok); }
 .dot.off { background: var(--bad); }
 
-button {
+button, .button {
   font: inherit;
-  min-height: 44px; /* big tap targets: half the test devices are touchscreens */
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
   padding: 8px 16px;
   border: 1px solid var(--border);
   border-radius: 8px;
   background: var(--card);
   color: var(--fg);
+  text-decoration: none;
   cursor: pointer;
 }
+button.primary, .button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
 button.link { border: none; background: none; color: var(--accent); padding: 8px; }
+[hidden] { display: none !important; }
 
-#peers { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
-#peers li {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
+.peer, .transfer, .text-card {
   padding: 12px;
   background: var(--card);
   border: 1px solid var(--border);
   border-radius: 10px;
 }
+.peer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.peer.drop { border-color: var(--accent); outline: 2px solid var(--accent); }
+.peer-actions { display: flex; gap: 8px; }
 .state { font-size: 0.85rem; color: var(--muted); }
 .hint { color: var(--muted); }
+.small { font-size: 0.85rem; }
 
+.transfer { display: grid; gap: 6px; }
+.t-top { display: flex; gap: 8px; align-items: baseline; min-width: 0; }
+.t-dir { font-size: 0.85rem; color: var(--muted); white-space: nowrap; }
+.t-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+.t-size { font-size: 0.85rem; color: var(--muted); white-space: nowrap; }
+.transfer progress { width: 100%; height: 8px; accent-color: var(--accent); }
+.t-bottom { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; }
+.t-status { font-size: 0.9rem; }
+.transfer[data-status="verified"] .t-status { color: var(--ok); font-weight: 600; }
+.transfer[data-status="verified"] progress { accent-color: var(--ok); }
+.transfer[data-status="failed"] .t-status { color: var(--bad); }
+.t-actions { display: flex; gap: 8px; }
+.t-thumbs { display: grid; grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); gap: 4px; }
+.t-thumbs:empty { display: none; }
+.t-thumbs img { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 6px; }
+.t-files summary { font-size: 0.9rem; min-height: 28px; }
+.t-file-list { gap: 4px; margin-top: 6px; }
+.t-file-list li { display: flex; gap: 8px; align-items: baseline; font-size: 0.9rem; }
+.t-file-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.t-file-list a { color: var(--accent); }
+
+.text-body { margin: 6px 0 10px; white-space: pre-wrap; word-break: break-word; }
+
+dialog {
+  width: min(480px, calc(100vw - 32px));
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--card);
+  color: var(--fg);
+  padding: 20px;
+}
+dialog::backdrop { background: rgb(0 0 0 / 0.45); }
+#offer-files { margin-bottom: 16px; gap: 4px; max-height: 40vh; overflow: auto; font-size: 0.9rem; }
+textarea {
+  width: 100%;
+  font: inherit;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--fg);
+  margin-bottom: 12px;
+}
+.dialog-actions { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
+
+.visually-hidden { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+
+summary { cursor: pointer; color: var(--muted); min-height: 32px; }
 #log {
-  margin: 0;
+  margin: 8px 0 0;
   padding: 12px;
   max-height: 50vh;
   overflow: auto;

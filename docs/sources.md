@@ -13,6 +13,9 @@ Running list for the report's citations (IEEE style). Add sources as they're use
 
 - MDN Web Docs, "WebRTC API," https://developer.mozilla.org/en-US/docs/Web/API/WebRTC_API. Used for RTCPeerConnection, trickle ICE, DataChannel, and getStats.
 - MDN Web Docs, "Perfect negotiation," https://developer.mozilla.org/en-US/docs/Web/API/WebRTC_API/Perfect_negotiation. Used for the polite/impolite idea behind the offer-collision ("glare") handling in `main.js`.
+- MDN Web Docs, "RTCDataChannel: bufferedAmountLowThreshold," https://developer.mozilla.org/en-US/docs/Web/API/RTCDataChannel/bufferedAmountLowThreshold. Used for flow control in `transfer.js`.
+- MDN Web Docs, "SubtleCrypto: digest()," https://developer.mozilla.org/en-US/docs/Web/API/SubtleCrypto/digest. Used for the SHA-256 integrity check.
+- Render, "Deploy a Node Express app" / Blueprint spec, https://render.com/docs/blueprint-spec. Used for `render.yaml`.
 - ws (Node.js WebSocket library), https://github.com/websockets/ws. Used for the signaling server and ping/pong keepalive.
 - Vite, https://vite.dev. Used for the dev server, HTTPS dev certificate (`@vitejs/plugin-basic-ssl`), WebSocket proxy, and build.
 

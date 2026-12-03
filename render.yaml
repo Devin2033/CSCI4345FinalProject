@@ -1,0 +1,12 @@
+# Render Blueprint: one free Node web service serves the built site and the
+# WebSocket signaling server over HTTPS/WSS. Render sets RENDER=true, which
+# makes the server trust X-Forwarded-For for the client's public IP.
+services:
+  - type: web
+    name: crossdrop
+    runtime: node
+    plan: free
+    buildCommand: npm run build
+    startCommand: npm start
+    healthCheckPath: /
+    autoDeploy: true

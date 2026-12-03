@@ -34,5 +34,6 @@ Production: `npm run build`, then `npm start` (serves the site and signaling on 
 
 - `server/index.js`: signaling server (groups devices by public IP, relays messages)
 - `client/src/peer.js`: WebRTC connection and DataChannel
+- `client/src/transfer.js`: file and text transfer: 16 KB chunks, flow control, SHA-256 check
 - `client/src/signaling.js`: WebSocket client
 - `client/src/main.js`: UI and wiring
