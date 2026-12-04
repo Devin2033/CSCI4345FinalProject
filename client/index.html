@@ -4,6 +4,13 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Cross-Device Drop</title>
+    <script>
+      // Apply the saved theme before the page draws, so it doesn't flash.
+      try {
+        const t = localStorage.getItem('crossdrop-theme');
+        if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t;
+      } catch {}
+    </script>
     <link rel="stylesheet" href="/src/style.css" />
   </head>
   <body>
@@ -12,10 +19,21 @@
       <div class="me">
         <span id="status" class="dot" title="Signaling server: connecting"></span>
         <button id="my-name" class="link" title="Tap to rename">…</button>
+        <button id="theme-toggle" type="button" title="Theme: tap to switch between automatic, light, and dark">Auto</button>
+        <button id="xray-toggle" type="button" aria-pressed="false" title="Show what the network connection is doing">X-ray</button>
       </div>
     </header>
 
     <main>
+      <section id="xray" hidden>
+        <div class="section-head">
+          <h2>Network X-ray</h2>
+          <button id="xray-copy" type="button">Copy diagnostics</button>
+        </div>
+        <p id="xray-empty" class="hint">Connect to a device (send it something) to see its path, RTT, and throughput.</p>
+        <div id="xray-peers"></div>
+      </section>
+
       <section>
         <h2>Nearby devices</h2>
         <ul id="peers"></ul>
@@ -23,13 +41,11 @@
         <p class="hint small">Tap a device to send files or text. On a computer you can also drop files on a device or press Ctrl/Cmd+V to paste.</p>
       </section>
 
-      <section id="texts-section" hidden>
-        <h2>Received text</h2>
-        <ul id="texts"></ul>
-      </section>
-
       <section id="transfers-section" hidden>
-        <h2>Transfers</h2>
+        <div class="section-head">
+          <h2>Transfers</h2>
+          <button id="clear-finished" type="button">Clear finished</button>
+        </div>
         <ul id="transfers"></ul>
       </section>
 
@@ -44,6 +60,7 @@
     <dialog id="offer-dialog">
       <h3 id="offer-title"></h3>
       <ul id="offer-files"></ul>
+      <p id="offer-code" class="code"></p>
       <div class="dialog-actions">
         <button id="offer-decline" type="button">Decline</button>
         <button id="offer-accept" type="button" class="primary">Accept</button>

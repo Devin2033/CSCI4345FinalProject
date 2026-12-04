@@ -101,32 +101,6 @@ export class Peer {
     this.onClose?.();
   }
 
-  /**
-   * Which path ICE picked, from getStats(). host-host = direct on the LAN;
-   * srflx = through NAT (public address learned from STUN).
-   */
-  async selectedPath() {
-    const stats = await this.pc.getStats();
-    let pair;
-    stats.forEach((s) => {
-      if (s.type === 'transport' && s.selectedCandidatePairId) pair = stats.get(s.selectedCandidatePairId);
-    });
-    // Firefox has no transport stats; fall back to the nominated succeeded pair.
-    if (!pair) stats.forEach((s) => { if (s.type === 'candidate-pair' && s.nominated && s.state === 'succeeded') pair = s; });
-    if (!pair) return null;
-    const local = stats.get(pair.localCandidateId);
-    const remote = stats.get(pair.remoteCandidateId);
-    // Browsers may hide local IPs for privacy (mDNS ".local" names or blank).
-    const fmt = (c) => `${c.candidateType} ${c.address || c.ip || '(hidden)'}:${c.port}/${c.protocol}`;
-    const direct = local.candidateType === 'host' && remote.candidateType === 'host';
-    return {
-      local: fmt(local),
-      remote: fmt(remote),
-      label: direct ? 'Direct LAN' : 'Through NAT',
-      rttMs: pair.currentRoundTripTime != null ? Math.round(pair.currentRoundTripTime * 1000) : null,
-    };
-  }
-
   #setupChannel(channel) {
     this.channel = channel;
     channel.binaryType = 'arraybuffer';

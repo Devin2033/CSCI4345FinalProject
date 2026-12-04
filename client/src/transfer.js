@@ -7,6 +7,7 @@
 //   file-start {id, index, name, size, mime, sha256}    then the file's binary chunks
 //   file-end   {id, index}
 //   done       {id, index, ok}                          receiver's SHA-256 result
+//   file-failed {id, index, error}                      sender couldn't read one file; skip it
 //   cancel     {id}                                     either side, any time
 //
 // The channel is reliable and ordered (SCTP retransmits lost packets), so the
@@ -15,9 +16,19 @@
 // file matches the original, like a checksum but at the application layer.
 // Files in a batch go one after another on the same channel.
 
+import { Sha256 } from './sha256.js';
+
 export const CHUNK_SIZE = 16 * 1024; // safe message size across Chrome and Safari
 export const HIGH_WATER = 1024 * 1024; // pause sending when 1 MB is waiting in the buffer
 export const LOW_WATER = 256 * 1024; // resume when it drains below 256 KB
+
+// The sender reads each file whole to compute SHA-256 with Web Crypto. The
+// receiver hashes chunks as they arrive (sha256.js) but still keeps one copy
+// of the file in memory until Save. Browsers can't allocate multi-GB buffers
+// (a 3.8 GB video failed), so cap the size and say why. Streaming the file
+// to disk = future work.
+export const MAX_FILE_SIZE = 1e9; // 1 GB
+const PART_SIZE = 16 * 1024 * 1024; // receiver merges chunks into 16 MB Blob parts
 
 const FINAL = new Set(['verified', 'failed', 'declined', 'cancelled']);
 
@@ -61,14 +72,16 @@ function waitForDrain(dc) {
  *         (or failed / declined / cancelled)
  */
 export class TransferSession {
-  constructor(peer, { onOffer, onText, onItem, log }) {
+  constructor(peer, { onOffer, onOfferWithdrawn, onText, onItem, log }) {
     this.peer = peer;
     this.onOffer = onOffer;
+    this.onOfferWithdrawn = onOfferWithdrawn; // sender cancelled before we answered
     this.onText = onText;
     this.onItem = onItem;
     this.log = log;
     this.items = new Map(); // "id/index" -> item
     this.waitingForAnswer = new Map(); // batch id -> resolve('accept' | 'decline' | 'cancel' | 'closed')
+    this.pendingOffers = new Map(); // incoming batch id -> files, until we accept/decline
     this.accepted = new Set(); // incoming batch ids we said yes to
     this.cancelled = new Set();
     this.incoming = null; // the file currently being received
@@ -84,7 +97,8 @@ export class TransferSession {
   sendFiles(files) {
     const id = newId();
     const metas = files.map((f) => ({ name: f.name, size: f.size, mime: f.type || 'application/octet-stream' }));
-    const items = metas.map((m, index) => this.#addItem({ id, index, direction: 'out', ...m, status: 'queued' }));
+    // Keep the File reference (not its bytes) so a failed batch can be retried.
+    const items = metas.map((m, index) => this.#addItem({ id, index, direction: 'out', ...m, status: 'queued', file: files[index] }));
     this.queue = this.queue
       .then(() => this.#sendBatch(id, files, metas, items))
       .catch((err) => {
@@ -108,7 +122,15 @@ export class TransferSession {
       return;
     }
     for (let i = 0; i < files.length && !this.cancelled.has(id); i++) {
-      await this.#sendFile(files[i], items[i]);
+      try {
+        await this.#sendFile(files[i], items[i]);
+      } catch (err) {
+        if (!this.peer.isOpen) throw err; // connection gone: the whole batch fails
+        // One unreadable file: mark it, tell the receiver, keep going with the rest.
+        this.log(`${items[i].name}: ${err.message}`);
+        this.#update(items[i], { status: 'failed', error: err.message });
+        this.#send({ type: 'file-failed', id, index: i, error: err.message });
+      }
     }
   }
 
@@ -117,7 +139,12 @@ export class TransferSession {
     this.#update(item, { status: 'hashing' });
     // Whole file in memory: simple, and lets us hash before sending. The cost
     // is a size limit set by browser memory (a streaming hash would fix it).
-    const buf = await file.arrayBuffer();
+    let buf;
+    try {
+      buf = await file.arrayBuffer();
+    } catch {
+      throw new Error("couldn't read the file into memory (it may be too large for this browser, or it was moved)");
+    }
     const sha256 = await sha256Hex(buf);
     if (this.cancelled.has(id)) return;
 
@@ -147,12 +174,21 @@ export class TransferSession {
   // ---- receiving -----------------------------------------------------------
 
   accept(id, files) {
+    this.pendingOffers.delete(id);
+    if (this.cancelled.has(id)) {
+      // The sender already cancelled (messages crossed): show it, don't wait forever.
+      files.forEach((m, index) => this.#addItem({
+        id, index, direction: 'in', ...m, status: 'cancelled', error: 'sender cancelled before you answered',
+      }));
+      return;
+    }
     this.accepted.add(id);
     files.forEach((m, index) => this.#addItem({ id, index, direction: 'in', ...m, status: 'queued' }));
     this.#send({ type: 'accept', id });
   }
 
   decline(id) {
+    this.pendingOffers.delete(id);
     this.#send({ type: 'decline', id });
   }
 
@@ -171,23 +207,29 @@ export class TransferSession {
       case 'text':
         this.onText(String(msg.content ?? ''));
         break;
-      case 'offer':
+      case 'offer': {
         if (!Array.isArray(msg.files) || !msg.files.length) return;
-        this.onOffer({
-          id: msg.id,
-          files: msg.files.map((f) => ({ name: String(f.name), size: Number(f.size) || 0, mime: String(f.mime || '') })),
-        });
+        const files = msg.files.map((f) => ({ name: String(f.name), size: Number(f.size) || 0, mime: String(f.mime || '') }));
+        this.pendingOffers.set(msg.id, files);
+        this.onOffer({ id: msg.id, files });
         break;
+      }
       case 'accept':
       case 'decline':
-        this.waitingForAnswer.get(msg.id)?.(msg.type);
+        if (!this.waitingForAnswer.has(msg.id)) {
+          // An accept for something we already cancelled: repeat the cancel so
+          // the receiver doesn't sit at "Queued".
+          if (msg.type === 'accept' && this.cancelled.has(msg.id)) this.#send({ type: 'cancel', id: msg.id });
+          return;
+        }
+        this.waitingForAnswer.get(msg.id)(msg.type);
         this.waitingForAnswer.delete(msg.id);
         break;
       case 'file-start': {
         if (!this.accepted.has(msg.id) || this.cancelled.has(msg.id)) return;
         const item = this.items.get(`${msg.id}/${msg.index}`);
         if (!item) return;
-        this.incoming = { item, sha256: msg.sha256, chunks: [], received: 0 };
+        this.incoming = { item, sha256: msg.sha256, hasher: new Sha256(), parts: [], pending: [], pendingBytes: 0, received: 0 };
         this.#update(item, { status: 'receiving', bytes: 0, startedAt: performance.now() });
         break;
       }
@@ -200,19 +242,50 @@ export class TransferSession {
         const item = this.items.get(`${msg.id}/${msg.index}`);
         if (!item || isFinal(item)) return;
         if (msg.ok) this.#update(item, { status: 'verified', bytes: item.size });
-        else this.#update(item, { status: 'failed', error: 'receiver reported SHA-256 mismatch' });
+        else this.#update(item, { status: 'failed', error: msg.error ? `receiver: ${String(msg.error)}` : 'receiver reported SHA-256 mismatch' });
         break;
       }
-      case 'cancel':
+      case 'file-failed': {
+        const item = this.items.get(`${msg.id}/${msg.index}`);
+        if (!item || isFinal(item)) return;
+        if (this.incoming?.item === item) this.incoming = null;
+        this.#update(item, { status: 'failed', error: `sender: ${String(msg.error || 'could not read file')}` });
+        break;
+      }
+      case 'cancel': {
+        const pending = this.pendingOffers.get(msg.id);
+        if (pending) {
+          // Sender cancelled while our Accept/Decline prompt was still up:
+          // close the prompt and leave a card saying what happened.
+          this.pendingOffers.delete(msg.id);
+          this.cancelled.add(msg.id);
+          this.onOfferWithdrawn?.(msg.id);
+          pending.forEach((m, index) => this.#addItem({
+            id: msg.id, index, direction: 'in', ...m, status: 'cancelled', error: 'sender cancelled before you answered',
+          }));
+          return;
+        }
         this.#markCancelled(msg.id, 'cancelled by the other device');
         break;
+      }
     }
   }
 
   #onChunk(chunk) {
     const inc = this.incoming;
     if (!inc) return; // leftover chunks of a cancelled file
-    inc.chunks.push(chunk);
+    // Hash as data streams in, and fold chunks into Blob parts every 16 MB so
+    // the receiver holds about one copy of the file instead of three
+    // (chunks + Blob + a full ArrayBuffer for hashing). Low-memory devices
+    // like the iPad 5th gen ran out of memory with the old way.
+    inc.hasher.update(chunk);
+    inc.pending.push(chunk);
+    inc.pendingBytes += chunk.byteLength;
+    if (inc.pendingBytes >= PART_SIZE) {
+      inc.parts.push(new Blob(inc.pending));
+      inc.pending = [];
+      inc.pendingBytes = 0;
+    }
     inc.received += chunk.byteLength;
     this.#progress(inc.item, inc.received);
   }
@@ -222,22 +295,30 @@ export class TransferSession {
     const { item } = inc;
     this.#update(item, { status: 'checking', bytes: inc.received });
     try {
-      const blob = new Blob(inc.chunks, { type: item.mime });
-      inc.chunks = null;
+      const blob = new Blob([...inc.parts, ...inc.pending], { type: item.mime });
+      inc.parts = inc.pending = null;
       let ok = blob.size === item.size;
-      let error = ok ? null : `size mismatch (${blob.size} of ${item.size} bytes)`;
+      let error = null;
+      if (!ok) {
+        // All bytes arrived but the browser couldn't build the file: it ran out
+        // of memory (seen on iPad Safari, which returns an empty Blob).
+        error = inc.received === item.size
+          ? 'this device ran out of memory putting the file together'
+          : `size mismatch (${blob.size} of ${item.size} bytes)`;
+      }
       let hash = '';
       if (ok) {
-        hash = await sha256Hex(await blob.arrayBuffer());
+        hash = inc.hasher.hex();
         ok = hash === inc.sha256;
         if (!ok) error = 'SHA-256 mismatch: file was corrupted';
       }
-      this.#send({ type: 'done', id: item.id, index: item.index, ok });
+      this.#send({ type: 'done', id: item.id, index: item.index, ok, error });
       if (ok) this.#update(item, { status: 'verified', sha256: hash, blob, url: URL.createObjectURL(blob) });
       else this.#update(item, { status: 'failed', error });
     } catch (err) {
-      this.#send({ type: 'done', id: item.id, index: item.index, ok: false });
-      this.#update(item, { status: 'failed', error: err.message });
+      const error = /memory|allocat/i.test(err.message) ? 'this device ran out of memory checking the file' : err.message;
+      this.#send({ type: 'done', id: item.id, index: item.index, ok: false, error });
+      this.#update(item, { status: 'failed', error });
     }
   }
 

@@ -9,9 +9,15 @@
   --accent-fg: #fff;
   --ok: #16a34a;
   --bad: #dc2626;
+  --series-1: #257de0; /* chart: sent (validated categorical pair) */
+  --series-2: #f47230; /* chart: received */
 }
+/* Theme: Auto follows the device; the header button can force Light or Dark
+   (data-theme on <html>, remembered in localStorage). */
+:root { color-scheme: light; }
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
     --bg: #15171a;
     --fg: #e8eaed;
     --muted: #9aa0a6;
@@ -21,7 +27,23 @@
     --accent-fg: #0b1220;
     --ok: #4ade80;
     --bad: #f87171;
+    --series-1: #338ced;
+    --series-2: #e76624;
   }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #15171a;
+  --fg: #e8eaed;
+  --muted: #9aa0a6;
+  --card: #1f2226;
+  --border: #33373d;
+  --accent: #60a5fa;
+  --accent-fg: #0b1220;
+  --ok: #4ade80;
+  --bad: #f87171;
+  --series-1: #338ced;
+  --series-2: #e76624;
 }
 
 * { box-sizing: border-box; }
@@ -48,6 +70,8 @@ section { margin-bottom: 24px; }
 ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 
 .me { display: flex; align-items: center; gap: 8px; }
+#theme-toggle { display: inline-flex; align-items: center; gap: 6px; }
+.icon { width: 18px; height: 18px; flex: none; }
 .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--muted); }
 .dot.on { background: var(--ok); }
 .dot.off { background: var(--bad); }
@@ -91,7 +115,13 @@ button.link { border: none; background: none; color: var(--accent); padding: 8px
 
 .transfer { display: grid; gap: 6px; }
 .t-top { display: flex; gap: 8px; align-items: baseline; min-width: 0; }
-.t-dir { font-size: 0.85rem; color: var(--muted); white-space: nowrap; }
+.t-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.tag { font-size: 0.8rem; font-weight: 700; letter-spacing: 0.03em; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.t-time { font-size: 0.8rem; color: var(--muted); white-space: nowrap; }
+/* Sent = blue, received = orange (same colors as the X-ray chart). The color
+   is a stripe; the tag text says SENT / RECEIVED, so color isn't the only cue. */
+.transfer[data-dir="out"], .text-card[data-dir="out"] { border-left: 4px solid var(--series-1); }
+.transfer[data-dir="in"], .text-card[data-dir="in"] { border-left: 4px solid var(--series-2); }
 .t-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
 .t-size { font-size: 0.85rem; color: var(--muted); white-space: nowrap; }
 .transfer progress { width: 100%; height: 8px; accent-color: var(--accent); }
@@ -135,6 +165,56 @@ textarea {
 .dialog-actions { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
 
 .visually-hidden { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+
+/* Verification code */
+.code { font-size: 0.85rem; font-weight: 600; letter-spacing: 0.01em; margin-top: 2px; }
+#offer-code { margin: 0 0 16px; font-weight: 500; }
+#offer-code:empty { display: none; }
+
+/* X-ray panel */
+#xray-toggle[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
+.section-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.section-head h2 { margin: 0; }
+#xray-peers { display: grid; gap: 12px; }
+.xray-peer { padding: 12px; background: var(--card); border: 1px solid var(--border); border-radius: 10px; display: grid; gap: 12px; }
+.xray-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.badge { font-size: 0.8rem; font-weight: 600; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--border); }
+.badge[data-path="Direct LAN"] { color: var(--ok); border-color: currentColor; }
+.badge[data-path="Through NAT"] { color: var(--accent); border-color: currentColor; }
+.xray-grid { display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; margin: 0; font-size: 0.85rem; }
+.xray-grid dt { color: var(--muted); }
+.xray-grid dd { margin: 0; min-width: 0; overflow-wrap: anywhere; font-family: ui-monospace, Consolas, monospace; }
+.chart-title { font-size: 0.85rem; font-weight: 600; }
+.legend { display: flex; gap: 16px; flex-wrap: wrap; font-size: 0.8rem; color: var(--muted); margin: 2px 0 4px; }
+.legend b { color: var(--fg); font-weight: 600; }
+.sw { display: inline-block; width: 12px; height: 3px; border-radius: 2px; vertical-align: middle; margin-right: 6px; }
+.sw.s1 { background: var(--series-1); }
+.sw.s2 { background: var(--series-2); }
+.chart-wrap { position: relative; }
+.chart-wrap svg { display: block; width: 100%; height: 140px; touch-action: pan-y; }
+.chart-wrap .grid { stroke: var(--border); stroke-width: 1; }
+.chart-wrap .axis { stroke: var(--muted); stroke-width: 1; }
+.chart-wrap .tick { fill: var(--muted); font-size: 10px; font-family: system-ui, sans-serif; }
+.chart-wrap .line { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.chart-wrap .line.s1, .chart-wrap .dot.s1 { stroke: var(--series-1); }
+.chart-wrap .line.s2, .chart-wrap .dot.s2 { stroke: var(--series-2); }
+.chart-wrap .dot { fill: var(--card); stroke-width: 2; }
+.chart-wrap .crosshair { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 2 2; }
+.chart-tip {
+  position: absolute; top: 0; padding: 4px 8px; font-size: 0.75rem; white-space: nowrap;
+  background: var(--fg); color: var(--bg); border-radius: 6px; pointer-events: none;
+}
+.gauge { font-size: 0.85rem; }
+.gauge-track { position: relative; height: 10px; border-radius: 5px; background: var(--bg); border: 1px solid var(--border); margin: 4px 0 2px; overflow: hidden; }
+.gauge-fill { height: 100%; width: 0; background: var(--series-1); border-radius: 4px; transition: width 0.2s; }
+.gauge-mark { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--muted); }
+.gauge-scale { display: flex; justify-content: space-between; font-size: 0.75rem; color: var(--muted); }
+.x-cands summary { font-size: 0.85rem; }
+.x-cands table { width: 100%; border-collapse: collapse; font-size: 0.78rem; margin-top: 6px; }
+.x-cands th, .x-cands td { text-align: left; padding: 3px 6px; border-bottom: 1px solid var(--border); overflow-wrap: anywhere; }
+.x-cands th { color: var(--muted); font-weight: 500; }
+.x-cands tr.selected td { font-weight: 700; }
+.x-cands td { font-family: ui-monospace, Consolas, monospace; }
 
 summary { cursor: pointer; color: var(--muted); min-height: 32px; }
 #log {

@@ -16,6 +16,9 @@ Running list for the report's citations (IEEE style). Add sources as they're use
 - MDN Web Docs, "RTCDataChannel: bufferedAmountLowThreshold," https://developer.mozilla.org/en-US/docs/Web/API/RTCDataChannel/bufferedAmountLowThreshold. Used for flow control in `transfer.js`.
 - MDN Web Docs, "SubtleCrypto: digest()," https://developer.mozilla.org/en-US/docs/Web/API/SubtleCrypto/digest. Used for the SHA-256 integrity check.
 - Render, "Deploy a Node Express app" / Blueprint spec, https://render.com/docs/blueprint-spec. Used for `render.yaml`.
+- MDN Web Docs, "RTCPeerConnection: getStats()," https://developer.mozilla.org/en-US/docs/Web/API/RTCPeerConnection/getStats. Used for the X-ray panel (`xray.js`).
+- W3C, "Identifiers for WebRTC's Statistics API," https://www.w3.org/TR/webrtc-stats/. Candidate-pair, transport, and candidate stats fields.
+- E. Rescorla, "WebRTC Security Architecture," RFC 8827, Jan. 2021. DTLS fingerprints in SDP and the signaling-server MITM risk behind the verification codes.
 - ws (Node.js WebSocket library), https://github.com/websockets/ws. Used for the signaling server and ping/pong keepalive.
 - Vite, https://vite.dev. Used for the dev server, HTTPS dev certificate (`@vitejs/plugin-basic-ssl`), WebSocket proxy, and build.
 

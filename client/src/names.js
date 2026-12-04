@@ -1,11 +1,17 @@
-// Friendly device names ("Blue Falcon") and device-type detection.
+// Device names and device-type detection.
+//
+// The default name is the device type ("iPad", "Windows PC"), so a device has
+// the same name on every address and in private tabs. If two devices of the
+// same type are online, the server numbers the newer one ("iPad 2").
+// Tap the name to set your own; it's saved in localStorage.
 
-const COLORS = ['Blue', 'Red', 'Green', 'Gold', 'Silver', 'Purple', 'Orange', 'Teal', 'Coral', 'Amber'];
-const ANIMALS = ['Falcon', 'Otter', 'Fox', 'Panda', 'Tiger', 'Heron', 'Lynx', 'Koala', 'Raven', 'Gecko'];
-const NAME_KEY = 'crossdrop-name';
+const NAME_KEY = 'crossdrop-custom-name';
 
-function pick(list) {
-  return list[Math.floor(Math.random() * list.length)];
+const TYPE_NAMES = { Windows: 'Windows PC', Linux: 'Linux PC' };
+
+/** Default name for a device type: "Windows" -> "Windows PC", "iPad" -> "iPad". */
+export function defaultName(deviceType) {
+  return TYPE_NAMES[deviceType] ?? deviceType;
 }
 
 export function detectDeviceType() {
@@ -21,18 +27,40 @@ export function detectDeviceType() {
 }
 
 // localStorage can throw (private mode, blocked storage), so wrap every access.
-export function loadDeviceName() {
+/** The name the user chose, or null to use the default. */
+export function loadCustomName() {
   try {
-    const saved = localStorage.getItem(NAME_KEY);
-    if (saved) return saved;
-  } catch {}
-  const name = `${pick(COLORS)} ${pick(ANIMALS)}`;
-  saveDeviceName(name);
-  return name;
+    return localStorage.getItem(NAME_KEY) || null;
+  } catch {
+    return null;
+  }
 }
 
-export function saveDeviceName(name) {
+/**
+ * A random key for this tab, kept across reloads (sessionStorage is per tab).
+ * After sleep, a device can reconnect before the server notices its old
+ * connection is dead; the key lets the server replace the stale entry instead
+ * of listing the same device twice ("iPad" and "iPad 2").
+ */
+const randomKey = () => Math.random().toString(36).slice(2) + Date.now().toString(36);
+
+export function tabKey() {
   try {
-    localStorage.setItem(NAME_KEY, name);
+    let key = sessionStorage.getItem('crossdrop-tab');
+    if (!key) {
+      key = randomKey();
+      sessionStorage.setItem('crossdrop-tab', key);
+    }
+    return key;
+  } catch {
+    return randomKey();
+  }
+}
+
+/** Save a custom name; an empty name goes back to the default. */
+export function saveCustomName(name) {
+  try {
+    if (name) localStorage.setItem(NAME_KEY, name);
+    else localStorage.removeItem(NAME_KEY);
   } catch {}
 }

@@ -4,15 +4,26 @@
 
 import { isFinal } from '../transfer.js';
 
+// Decimal units (1 MB = 1,000,000 bytes), matching what iPadOS, macOS and
+// Android show for file sizes and the MB/s speed. (Windows uses 1024s.)
 export function formatBytes(n) {
-  if (n < 1024) return `${n} B`;
+  if (n < 1000) return `${n} B`;
   const units = ['KB', 'MB', 'GB'];
   let i = -1;
   do {
-    n /= 1024;
+    n /= 1000;
     i++;
-  } while (n >= 1024 && i < units.length - 1);
+  } while (n >= 1000 && i < units.length - 1);
   return `${n.toFixed(n < 10 ? 1 : 0)} ${units[i]}`;
+}
+
+/** "SENT → iPad" / "RECEIVED ← Android": who sent what, at a glance. */
+export function tagLabel(direction, peerName) {
+  return direction === 'out' ? `SENT → ${peerName}` : `RECEIVED ← ${peerName}`;
+}
+
+export function timeLabel(date = new Date()) {
+  return date.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 }
 
 function formatDuration(seconds) {
@@ -50,6 +61,10 @@ function batchStatus(batch, peerName) {
   if (items.every(isFinal)) {
     if (verified === n) return n === 1 ? '✓ Verified (SHA-256)' : `✓ All ${n} verified (SHA-256)`;
     if (count('declined') === n) return `Declined by ${peerName}`;
+    if (count('cancelled') === n) {
+      const why = items[0].error;
+      return why ? `Cancelled (${why.replace('sender', peerName)})` : 'Cancelled';
+    }
     const parts = [];
     if (verified) parts.push(`${verified} verified`);
     if (count('failed')) {
@@ -88,14 +103,18 @@ function totals(batch) {
 
 /**
  * Build the card for a batch once.
- * handlers: { onCancel(batch), onSaveAll(batch) }
+ * handlers: { onCancel(batch), onSaveAll(batch), onRetry(batch) }
  */
-export function createBatchCard(batch, { onCancel, onSaveAll }) {
+export function createBatchCard(batch, { onCancel, onSaveAll, onRetry }) {
   const li = document.createElement('li');
   li.className = 'transfer';
+  li.dataset.dir = batch.direction;
   li.innerHTML = `
+    <div class="t-head">
+      <span class="tag"></span>
+      <span class="t-time"></span>
+    </div>
     <div class="t-top">
-      <span class="t-dir"></span>
       <span class="t-name"></span>
       <span class="t-size"></span>
     </div>
@@ -105,6 +124,7 @@ export function createBatchCard(batch, { onCancel, onSaveAll }) {
       <span class="t-actions">
         <a class="t-save button primary" hidden>Save</a>
         <button class="t-save-all primary" type="button" hidden>Save all</button>
+        <button class="t-retry primary" type="button" hidden>Retry</button>
         <button class="t-cancel" type="button">Cancel</button>
       </span>
     </div>
@@ -113,8 +133,10 @@ export function createBatchCard(batch, { onCancel, onSaveAll }) {
       <summary></summary>
       <ul class="t-file-list"></ul>
     </details>`;
+  li.querySelector('.t-time').textContent = timeLabel();
   li.querySelector('.t-cancel').onclick = () => onCancel(batch);
   li.querySelector('.t-save-all').onclick = () => onSaveAll(batch);
+  li.querySelector('.t-retry').onclick = () => onRetry(batch);
   return li;
 }
 
@@ -125,7 +147,7 @@ export function updateBatchCard(li, batch, peerName) {
   const { done, total } = totals(batch);
   const verified = items.filter((i) => i.status === 'verified' && i.url);
 
-  li.querySelector('.t-dir').textContent = direction === 'out' ? `↑ to ${peerName}` : `↓ from ${peerName}`;
+  li.querySelector('.tag').textContent = tagLabel(direction, peerName);
   li.querySelector('.t-name').textContent = n === 1 ? items[0].name : `${n} files`;
   li.querySelector('.t-size').textContent = formatBytes(total);
 
@@ -142,6 +164,13 @@ export function updateBatchCard(li, batch, peerName) {
     : items.some((i) => i.status === 'failed') ? 'failed' : 'stopped';
 
   li.querySelector('.t-cancel').hidden = allFinal;
+
+  // Retry (sender only): send the failed files again from the start, e.g.
+  // after the other device slept and the connection dropped.
+  const retry = li.querySelector('.t-retry');
+  const failed = items.filter((i) => i.status === 'failed' && i.file).length;
+  retry.hidden = !(direction === 'out' && allFinal && failed && !batch.retried);
+  retry.textContent = failed > 1 && failed < n ? `Retry ${failed} failed` : 'Retry';
 
   // Save (one file) or Save all (batch). Only verified files can be saved.
   const save = li.querySelector('.t-save');

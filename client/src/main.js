@@ -3,14 +3,20 @@
 
 import { connectSignaling } from './signaling.js';
 import { Peer } from './peer.js';
-import { TransferSession } from './transfer.js';
-import { detectDeviceType, loadDeviceName, saveDeviceName } from './names.js';
-import { createBatchCard, updateBatchCard, formatBytes } from './ui/transfers.js';
+import { TransferSession, MAX_FILE_SIZE } from './transfer.js';
+import { detectDeviceType, defaultName, loadCustomName, saveCustomName, tabKey } from './names.js';
+import { createBatchCard, updateBatchCard, formatBytes, tagLabel, timeLabel } from './ui/transfers.js';
+import { verificationCode } from './verify.js';
+import { collectStats, describePath } from './xray.js';
+import { XrayPeerPanel } from './ui/xray-panel.js';
 
 const CONNECT_TIMEOUT_MS = 20_000;
 
 const deviceType = detectDeviceType();
-let myName = loadDeviceName();
+let customName = loadCustomName(); // null = use the device type
+let myName = customName ?? defaultName(deviceType); // what we ask the server for
+let shownName = myName; // what the server gave us (may be numbered: "iPad 2")
+const myKey = tabKey();
 let myId = null;
 let nearby = []; // [{ id, name, deviceType }] from the server
 const conns = new Map(); // remoteId -> Peer (peer.session = its TransferSession)
@@ -32,6 +38,12 @@ function log(message) {
   el.scrollTop = el.scrollHeight;
 }
 
+/** "iPad 2" stays as is; a custom name gets its type: "Devin's laptop · Windows PC". */
+function label(name, type) {
+  const typeName = defaultName(type);
+  return name.startsWith(typeName) ? name : `${name} · ${typeName}`;
+}
+
 function nameOf(id) {
   const p = nearby.find((x) => x.id === id);
   if (p) knownNames.set(id, p.name);
@@ -43,7 +55,11 @@ function nameOf(id) {
 // ---------------------------------------------------------------------------
 
 const signaling = connectSignaling({
-  getInfo: () => ({ name: myName, deviceType }),
+  getInfo: () => ({ name: myName, deviceType, key: myKey }),
+  onNamed(name) {
+    shownName = name;
+    renderPeers();
+  },
   onWelcome(id) {
     myId = id;
     log(`Connected to signaling server, my id = ${id}`);
@@ -79,11 +95,11 @@ function createPeer(remoteId) {
       renderPeers();
       for (const w of openWaiters.get(remoteId) ?? []) w.resolve(peer);
       openWaiters.delete(remoteId);
-      const path = await peer.selectedPath().catch(() => null);
-      if (path) {
-        log(`[${nameOf(remoteId)}] path: ${path.label}  local ${path.local} <-> remote ${path.remote}` +
-          (path.rttMs != null ? `  RTT ${path.rttMs} ms` : ''));
-      }
+      peer.code = await verificationCode(peer.pc).catch(() => null);
+      if (peer.code) log(`[${nameOf(remoteId)}] verification code: ${peer.code.text}`);
+      renderPeers();
+      const stats = await collectStats(peer).catch(() => null);
+      if (stats) log(`[${nameOf(remoteId)}] path: ${describePath(stats)}`);
     },
     onMessage: (data) => peer.session.handleMessage(data),
     onClose() {
@@ -94,6 +110,7 @@ function createPeer(remoteId) {
   });
   peer.session = new TransferSession(peer, {
     onOffer: (offer) => queueOffer(remoteId, peer.session, offer),
+    onOfferWithdrawn: (id) => withdrawOffer(remoteId, id),
     onText: (content) => showReceivedText(remoteId, content),
     onItem: scheduleTransferRender,
     log: (m) => log(`[${nameOf(remoteId)}] ${m}`),
@@ -150,6 +167,18 @@ async function handleSignal(from, data) {
 // ---------------------------------------------------------------------------
 
 async function sendFilesTo(remoteId, files) {
+  // Size cap (see MAX_FILE_SIZE in transfer.js): refuse up front, explain why.
+  const tooBig = files.filter((f) => f.size > MAX_FILE_SIZE);
+  if (tooBig.length) {
+    const list = tooBig.map((f) => `• ${f.name} (${formatBytes(f.size)})`).join('\n');
+    const msg = `Too large to send (limit ${formatBytes(MAX_FILE_SIZE)} per file):\n${list}\n\n` +
+      'This app keeps each file in browser memory so it can check its SHA-256, ' +
+      'and browsers can’t hold files this big.' +
+      (tooBig.length < files.length ? ' The other files will still be sent.' : '');
+    log(msg.replace(/\n+/g, ' '));
+    alert(msg);
+    files = files.filter((f) => f.size <= MAX_FILE_SIZE);
+  }
   if (!files.length) return;
   lastTarget = remoteId;
   try {
@@ -167,6 +196,7 @@ async function sendTextTo(remoteId, content) {
   try {
     const peer = await openPeer(remoteId);
     peer.session.sendText(content);
+    addTextCard('out', remoteId, content);
     log(`[${nameOf(remoteId)}] sent text (${content.length} chars)`);
   } catch (err) {
     log(`[${nameOf(remoteId)}] ${err.message}`);
@@ -232,8 +262,16 @@ function queueOffer(remoteId, session, offer) {
 function showNextOffer() {
   const dialog = $('offer-dialog');
   if (dialog.open || !offerQueue.length) return;
-  const { remoteId, offer } = offerQueue[0];
+  const { remoteId, offer, session } = offerQueue[0];
   const total = offer.files.reduce((sum, f) => sum + f.size, 0);
+  const codeEl = $('offer-code');
+  const peer = session.peer;
+  codeEl.textContent = '';
+  (peer.code ? Promise.resolve(peer.code) : verificationCode(peer.pc)).then((code) => {
+    if (code && offerQueue[0]?.offer === offer) {
+      codeEl.textContent = `Verification code: ${code.text}. Check that ${nameOf(remoteId)} shows the same words.`;
+    }
+  }).catch(() => {});
   const count = offer.files.length;
   $('offer-title').textContent =
     `${nameOf(remoteId)} wants to send ${count === 1 ? 'a file' : `${count} files`} (${formatBytes(total)})`;
@@ -245,6 +283,18 @@ function showNextOffer() {
     }),
   );
   dialog.showModal();
+}
+
+// The sender cancelled while its offer was waiting: drop the prompt.
+function withdrawOffer(remoteId, id) {
+  const i = offerQueue.findIndex((e) => e.remoteId === remoteId && e.offer.id === id);
+  if (i < 0) return;
+  offerQueue.splice(i, 1);
+  log(`[${nameOf(remoteId)}] cancelled before you answered`);
+  if (i === 0 && $('offer-dialog').open) {
+    $('offer-dialog').close();
+    showNextOffer();
+  }
 }
 
 function answerOffer(accepted) {
@@ -266,11 +316,23 @@ $('offer-dialog').addEventListener('cancel', (e) => {
 
 function showReceivedText(remoteId, content) {
   log(`[${nameOf(remoteId)}] received text (${content.length} chars)`);
+  addTextCard('in', remoteId, content);
+}
+
+// Text cards share the Transfers feed with file cards (same SENT/RECEIVED tags).
+function addTextCard(direction, remoteId, content) {
   const li = document.createElement('li');
   li.className = 'text-card';
+  li.dataset.dir = direction;
   const from = document.createElement('div');
-  from.className = 'state';
-  from.textContent = `From ${nameOf(remoteId)} · ${new Date().toLocaleTimeString()}`;
+  from.className = 't-head';
+  const tag = document.createElement('span');
+  tag.className = 'tag';
+  tag.textContent = `${tagLabel(direction, nameOf(remoteId))} · TEXT`;
+  const time = document.createElement('span');
+  time.className = 't-time';
+  time.textContent = timeLabel();
+  from.append(tag, time);
   const body = document.createElement('div');
   body.className = 'text-body';
   body.textContent = content;
@@ -297,25 +359,54 @@ function showReceivedText(remoteId, content) {
     actions.append(open);
   }
   li.append(from, body, actions);
-  $('texts').prepend(li);
-  $('texts-section').hidden = false;
+  showInFeed(li);
 }
+
+/** Newest first, so the latest activity is always at the top. */
+function showInFeed(li) {
+  $('transfers').prepend(li);
+  $('transfers-section').hidden = false;
+  li.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); // phones: keep new cards on screen
+}
+
+// Remove finished cards. Received files that weren't saved are gone after
+// this, so ask first; freeing them also returns their memory (useful on iPad).
+$('clear-finished').onclick = () => {
+  const done = [...batches.values()].filter((b) => b.li.dataset.status !== 'active');
+  const unsaved = done.filter((b) => b.direction === 'in' && b.items.some((i) => i.url)).length;
+  if (unsaved && !confirm(`Clear finished transfers? Received files you haven't saved will be removed from this page.`)) return;
+  for (const b of done) {
+    for (const item of b.items) {
+      if (item.url) URL.revokeObjectURL(item.url);
+      item.url = item.blob = null;
+      conns.get(b.peerId)?.session.items.delete(item.key);
+    }
+    b.li.remove();
+    batches.delete(b.key);
+  }
+  for (const li of $('transfers').querySelectorAll('.text-card')) li.remove();
+  $('transfers-section').hidden = $('transfers').children.length === 0;
+  log(`Cleared ${done.length} finished transfer(s)`);
+};
 
 // ---------------------------------------------------------------------------
 // Rendering (textContent only, so names and file names can't inject HTML)
 // ---------------------------------------------------------------------------
 
 $('my-name').onclick = () => {
-  const name = prompt('Name this device', myName)?.trim();
-  if (!name) return;
-  myName = name.slice(0, 40);
-  saveDeviceName(myName);
+  const typeName = defaultName(deviceType);
+  const name = prompt(`Name this device (leave empty to use "${typeName}")`, customName ?? '');
+  if (name === null) return; // Cancel
+  customName = name.trim().slice(0, 40) || null;
+  saveCustomName(customName);
+  myName = customName ?? typeName;
+  shownName = myName;
   signaling.updateInfo();
   renderPeers();
 };
 
 function renderPeers() {
-  $('my-name').textContent = `${myName} · ${deviceType}`;
+  $('my-name').textContent = label(shownName, deviceType);
   $('empty').hidden = nearby.length > 0;
 
   $('peers').replaceChildren(
@@ -325,12 +416,20 @@ function renderPeers() {
 
       const info = document.createElement('div');
       const title = document.createElement('div');
-      title.textContent = `${p.name} · ${p.deviceType}`;
+      title.textContent = label(p.name, p.deviceType);
       const state = document.createElement('div');
       state.className = 'state';
       const conn = conns.get(p.id);
       state.textContent = conn?.isOpen ? 'Connected (P2P)' : conn ? 'Connecting…' : 'Ready';
       info.append(title, state);
+      if (conn?.isOpen && conn.code) {
+        // Same words on both screens = no one in the middle (see verify.js).
+        const code = document.createElement('div');
+        code.className = 'code';
+        code.title = 'Check that the other device shows the same words';
+        code.textContent = `🔒 ${conn.code.text}`;
+        info.append(code);
+      }
 
       const actions = document.createElement('div');
       actions.className = 'peer-actions';
@@ -376,11 +475,10 @@ function scheduleTransferRender(item) {
     batch.li = createBatchCard(batch, {
       onCancel: (b) => conns.get(b.peerId)?.session.cancel(b.id),
       onSaveAll: saveAll,
+      onRetry: retryBatch,
     });
     batches.set(key, batch);
-    $('transfers').append(batch.li);
-    $('transfers-section').hidden = false;
-    batch.li.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); // phones: keep new cards on screen
+    showInFeed(batch.li);
   }
   if (!batch.items.includes(item)) {
     batch.items.push(item);
@@ -397,6 +495,23 @@ function flushTransfers() {
   frameQueued = false;
   for (const batch of dirty) updateBatchCard(batch.li, batch, nameOf(batch.peerId));
   dirty.clear();
+}
+
+// Send a batch's failed files again, from the start (no partial resume).
+// If the device slept or reloaded it comes back with a new id (new WebSocket),
+// so fall back to finding it by its saved name.
+function retryBatch(batch) {
+  const files = batch.items.filter((i) => i.status === 'failed' && i.file).map((i) => i.file);
+  const name = nameOf(batch.peerId);
+  const target = nearby.find((p) => p.id === batch.peerId) ?? nearby.find((p) => p.name === name);
+  if (!target) {
+    alert(`${name} isn't connected right now. Open the site on it and keep its screen on, then tap Retry again.`);
+    return;
+  }
+  batch.retried = true;
+  updateBatchCard(batch.li, batch, name);
+  log(`[${target.name}] retrying ${files.length} file(s)`);
+  sendFilesTo(target.id, files);
 }
 
 // Save every verified file in a batch.
@@ -430,5 +545,124 @@ async function saveAll(batch) {
   log(`Saved ${ready.length} file(s) from ${nameOf(batch.peerId)}`);
 }
 
+// ---------------------------------------------------------------------------
+// Network X-ray panel: polls getStats() for each open connection while visible
+// ---------------------------------------------------------------------------
+
+const XRAY_POLL_MS = 500;
+const XRAY_KEY = 'crossdrop-xray';
+const xrayPanels = new Map(); // remoteId -> XrayPeerPanel
+const latestStats = new Map(); // remoteId -> last collectStats() result
+let xrayTimer = null;
+
+function setXray(on) {
+  $('xray').hidden = !on;
+  $('xray-toggle').setAttribute('aria-pressed', String(on));
+  try { localStorage.setItem(XRAY_KEY, on ? '1' : '0'); } catch {}
+  clearInterval(xrayTimer);
+  xrayTimer = on ? setInterval(pollXray, XRAY_POLL_MS) : null;
+  if (on) pollXray();
+}
+
+let polling = false;
+async function pollXray() {
+  if (polling) return; // previous getStats() still running
+  polling = true;
+  try {
+    await pollXrayOnce();
+  } finally {
+    polling = false;
+  }
+}
+
+async function pollXrayOnce() {
+  const open = [...conns.values()].filter((p) => p.isOpen);
+  for (const [id, panel] of xrayPanels) {
+    if (!open.some((p) => p.remoteId === id)) {
+      panel.el.remove();
+      xrayPanels.delete(id);
+      latestStats.delete(id);
+    }
+  }
+  for (const peer of open) {
+    let panel = xrayPanels.get(peer.remoteId);
+    if (!panel) {
+      panel = new XrayPeerPanel(nameOf(peer.remoteId));
+      xrayPanels.set(peer.remoteId, panel);
+      $('xray-peers').append(panel.el);
+    }
+    const stats = await collectStats(peer).catch(() => null);
+    if (!stats) continue;
+    latestStats.set(peer.remoteId, stats);
+    const p = nearby.find((x) => x.id === peer.remoteId);
+    panel.update(stats, {
+      name: p ? label(p.name, p.deviceType) : nameOf(peer.remoteId),
+      code: peer.code?.text,
+    });
+  }
+  $('xray-empty').hidden = open.length > 0;
+}
+
+// Plain-text snapshot for the report / bug reports.
+$('xray-copy').onclick = async () => {
+  const lines = [
+    `Cross-Device Drop diagnostics · ${new Date().toISOString()}`,
+    `This device: ${label(shownName, deviceType)} · ${navigator.userAgent}`,
+  ];
+  for (const [id, s] of latestStats) {
+    const peer = conns.get(id);
+    lines.push('', `== ${nameOf(id)} ==`);
+    lines.push(`Path: ${describePath(s)}`);
+    lines.push(`DTLS: ${s.dtls.version ?? '?'} ${s.dtls.cipher ?? ''} state=${s.dtls.state ?? '?'} role=${s.dtls.role ?? '?'}`);
+    if (peer?.code) {
+      lines.push(`Verification code: ${peer.code.text}`);
+      lines.push(`Local DTLS fingerprint:  ${peer.code.local}`);
+      lines.push(`Remote DTLS fingerprint: ${peer.code.remote}`);
+    }
+    lines.push(`Bytes sent/received: ${s.bytesSent} / ${s.bytesReceived}; send buffer ${s.buffered} B`);
+    for (const c of s.candidates.local) lines.push(`  local  ${c.type.padEnd(5)} ${c.address}:${c.port} ${c.protocol}`);
+    for (const c of s.candidates.remote) lines.push(`  remote ${c.type.padEnd(5)} ${c.address}:${c.port} ${c.protocol}`);
+  }
+  const text = lines.join('\n');
+  try {
+    await navigator.clipboard.writeText(text);
+    $('xray-copy').textContent = 'Copied';
+  } catch {
+    $('xray-copy').textContent = 'Copy failed (see log)';
+    log(text);
+  }
+  setTimeout(() => ($('xray-copy').textContent = 'Copy diagnostics'), 2000);
+};
+
+$('xray-toggle').onclick = () => setXray($('xray').hidden);
+
+// Theme: Auto (follow the device) -> Light -> Dark. Lets screenshots match.
+const THEMES = ['auto', 'light', 'dark'];
+// Small inline icons (currentColor): half circle = auto, sun = light, moon = dark.
+const THEME_ICONS = {
+  auto: '<circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/>',
+  light: '<circle cx="12" cy="12" r="4" fill="currentColor"/><g stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></g>',
+  dark: '<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z" fill="currentColor"/>',
+};
+function showTheme(theme) {
+  if (theme === 'auto') delete document.documentElement.dataset.theme;
+  else document.documentElement.dataset.theme = theme;
+  const name = theme[0].toUpperCase() + theme.slice(1);
+  $('theme-toggle').innerHTML = `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true">${THEME_ICONS[theme]}</svg><span>${name}</span>`;
+  $('theme-toggle').setAttribute('aria-label', `Theme: ${theme}`);
+}
+let theme = document.documentElement.dataset.theme ?? 'auto';
+showTheme(theme);
+$('theme-toggle').onclick = () => {
+  theme = THEMES[(THEMES.indexOf(theme) + 1) % THEMES.length];
+  showTheme(theme);
+  try {
+    localStorage.setItem('crossdrop-theme', theme);
+  } catch {}
+};
+try {
+  if (localStorage.getItem(XRAY_KEY) === '1') setXray(true);
+} catch {}
+
 renderPeers();
-log(`This device: ${myName} · ${deviceType}`);
+log(`This device: ${label(myName, deviceType)}`);

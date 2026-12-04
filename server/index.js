@@ -168,9 +168,20 @@ wss.on('connection', (ws, req) => {
     }
 
     if (msg.type === 'hello') {
-      client.name = String(msg.name || 'Unknown').slice(0, 40);
       client.deviceType = String(msg.deviceType || 'Device').slice(0, 20);
+      client.key = typeof msg.key === 'string' ? msg.key.slice(0, 64) : null;
+      // Same tab reconnecting (e.g. after sleep) while its old connection is
+      // still listed: drop the stale one so the device appears once.
+      for (const old of groupMembers(client.group)) {
+        if (old !== client && client.key && old.key === client.key) {
+          log(`replace  ${old.id} -> ${client.id} (same tab reconnected)`);
+          clients.delete(old.id);
+          old.ws.terminate();
+        }
+      }
+      client.name = uniqueName(client, String(msg.name || 'Device').slice(0, 40));
       client.joined = true;
+      send(ws, { type: 'named', name: client.name }); // tell the device if we numbered it
       log(`hello    ${client.id} "${client.name} · ${client.deviceType}" (${groupMembers(client.group).length} in group)`);
       broadcastPeers(client.group);
     } else if (msg.type === 'signal') {
@@ -179,6 +190,8 @@ wss.on('connection', (ws, req) => {
       if (!target || target.group !== client.group) return;
       log(`relay    ${client.id} -> ${target.id} ${msg.data?.type}`);
       send(target.ws, { type: 'signal', from: client.id, data: msg.data });
+    } else if (msg.type === 'ping') {
+      send(ws, { type: 'pong' }); // app-level heartbeat (see signaling.js)
     }
   });
 
@@ -188,6 +201,17 @@ wss.on('connection', (ws, req) => {
     broadcastPeers(client.group);
   });
 });
+
+// Two devices of the same type both default to e.g. "iPad". Number the newer
+// one ("iPad 2") so people can tell them apart.
+function uniqueName(client, base) {
+  const taken = new Set(
+    groupMembers(client.group).filter((c) => c !== client && c.joined).map((c) => c.name),
+  );
+  let name = base;
+  for (let n = 2; taken.has(name); n++) name = `${base} ${n}`;
+  return name;
+}
 
 // Ping every client; drop any that didn't answer the previous ping. Without
 // this, a phone that loses Wi-Fi stays in everyone's device list.
