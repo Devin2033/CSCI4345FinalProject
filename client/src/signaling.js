@@ -15,6 +15,10 @@ const RECONNECT_MS = 2000;
 const HEARTBEAT_MS = 25000;
 const PONG_TIMEOUT_MS = 5000;
 
+// The server closes with this code when the same browser connected again from
+// another tab or the installed app (newest wins; see server/index.js).
+const REPLACED_CODE = 4000;
+
 /**
  * @param {object} opts
  * @param {() => {name: string, deviceType: string}} opts.getInfo  sent in "hello" on every (re)connect
@@ -23,22 +27,26 @@ const PONG_TIMEOUT_MS = 5000;
  * @param {(peers: Array<{id,name,deviceType}>) => void} opts.onPeers
  * @param {(from: string, data: object) => void} opts.onSignal
  * @param {(connected: boolean) => void} opts.onStatus
+ * @param {() => void} opts.onReplaced  another tab/app of this browser took over
  */
-export function connectSignaling({ getInfo, onWelcome, onNamed, onPeers, onSignal, onStatus }) {
+export function connectSignaling({ getInfo, onWelcome, onNamed, onPeers, onSignal, onStatus, onReplaced }) {
   let ws;
   let pongTimer = null;
+  let replaced = false; // true while another tab/app holds this device's spot
 
   function open() {
     // Same host and port as the page. wss:// when the page is HTTPS.
     const proto = location.protocol === 'https:' ? 'wss' : 'ws';
-    ws = new WebSocket(`${proto}://${location.host}/ws`);
+    const sock = new WebSocket(`${proto}://${location.host}/ws`);
+    ws = sock;
 
-    ws.onopen = () => {
+    sock.onopen = () => {
       onStatus(true);
-      ws.send(JSON.stringify({ type: 'hello', ...getInfo() }));
+      sock.send(JSON.stringify({ type: 'hello', ...getInfo() }));
     };
 
-    ws.onmessage = (event) => {
+    sock.onmessage = (event) => {
+      if (sock !== ws) return; // a message from an old socket
       const msg = JSON.parse(event.data);
       if (msg.type === 'pong') {
         clearTimeout(pongTimer);
@@ -49,21 +57,27 @@ export function connectSignaling({ getInfo, onWelcome, onNamed, onPeers, onSigna
       else if (msg.type === 'signal') onSignal(msg.from, msg.data);
     };
 
-    ws.onclose = () => {
+    sock.onclose = (event) => {
+      if (sock !== ws) return; // an old socket closing after we moved on
       clearTimeout(pongTimer);
       pongTimer = null;
+      if (event.code === REPLACED_CODE) {
+        replaced = true; // don't reconnect, or the two tabs would take turns kicking each other off
+        onReplaced?.();
+      }
       onStatus(false);
       onPeers([]);
-      setTimeout(open, RECONNECT_MS); // server restarted or Wi-Fi blipped: try again
+      if (!replaced) setTimeout(open, RECONNECT_MS); // server restarted or Wi-Fi blipped: try again
     };
   }
 
   /** Ping the server; if no pong arrives in time, drop this socket and reconnect now. */
   function checkAlive() {
-    if (ws.readyState !== WebSocket.OPEN || pongTimer) return;
+    if (replaced || ws.readyState !== WebSocket.OPEN || pongTimer) return;
     ws.send(JSON.stringify({ type: 'ping' }));
     pongTimer = setTimeout(() => {
       pongTimer = null;
+      if (replaced) return;
       const dead = ws;
       dead.onclose = dead.onmessage = null; // a dead socket may never fire close
       try { dead.close(); } catch {}
@@ -87,6 +101,12 @@ export function connectSignaling({ getInfo, onWelcome, onNamed, onPeers, onSigna
       if (ws.readyState === WebSocket.OPEN) {
         ws.send(JSON.stringify({ type: 'signal', to, data }));
       }
+    },
+    /** "Use here": take this device's spot back from the other tab/app. */
+    resume() {
+      if (!replaced) return;
+      replaced = false;
+      open();
     },
     /** Re-send hello, e.g. after renaming this device. */
     updateInfo() {

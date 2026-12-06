@@ -28,13 +28,20 @@
       <div class="me">
         <span id="status" class="dot" title="Signaling server: connecting"></span>
         <button id="my-name" class="link" title="Tap to rename">…</button>
+        <div class="header-actions">
         <button id="theme-toggle" type="button" title="Theme: tap to switch between automatic, light, and dark">Auto</button>
         <button id="xray-toggle" type="button" aria-pressed="false" title="Show what the network connection is doing"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12h4l3-7 5 14 3-7h5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>X-ray</span></button>
         <button id="how-toggle" type="button" class="icon-btn" title="How it works" aria-label="How it works"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6v.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="17.2" r="1.2" fill="currentColor"/></svg></button>
+        </div>
       </div>
     </header>
 
     <main>
+      <div id="replaced-banner" class="banner" role="status" hidden>
+        <span>Cross-Device Drop is open in another tab or window, so this one is paused.</span>
+        <button id="use-here" type="button" class="primary">Use here</button>
+      </div>
+
       <section id="xray" hidden>
         <div class="section-head">
           <h2>Network X-ray</h2>

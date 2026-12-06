@@ -37,24 +37,27 @@ export function loadCustomName() {
 }
 
 /**
- * A random key for this tab, kept across reloads (sessionStorage is per tab).
- * After sleep, a device can reconnect before the server notices its old
- * connection is dead; the key lets the server replace the stale entry instead
- * of listing the same device twice ("iPad" and "iPad 2").
+ * A random key for this browser, kept in localStorage, which every tab of the
+ * same browser shares (on Android, the installed app shares it with Chrome too).
+ * The server keeps one entry per key, newest connection wins, so the device is
+ * listed once even if the site is open in several tabs, and a device that
+ * reconnects after sleep replaces its own stale entry instead of showing up as
+ * "iPad" and "iPad 2". Falls back to a per-tab key if storage is blocked.
  */
 const randomKey = () => Math.random().toString(36).slice(2) + Date.now().toString(36);
 
-export function tabKey() {
-  try {
-    let key = sessionStorage.getItem('crossdrop-tab');
-    if (!key) {
-      key = randomKey();
-      sessionStorage.setItem('crossdrop-tab', key);
-    }
-    return key;
-  } catch {
-    return randomKey();
+export function deviceKey() {
+  for (const store of ['localStorage', 'sessionStorage']) {
+    try {
+      let key = window[store].getItem('crossdrop-device');
+      if (!key) {
+        key = randomKey();
+        window[store].setItem('crossdrop-device', key);
+      }
+      return key;
+    } catch {}
   }
+  return randomKey();
 }
 
 /** Save a custom name; an empty name goes back to the default. */

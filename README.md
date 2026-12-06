@@ -31,11 +31,13 @@ npm run dev:client   # terminal 2: website at https://localhost:5173
 
 On other devices on the same Wi-Fi, open `https://<this computer's IP>:5173` and accept the self-signed certificate warning. If a device can't load the page, allow Node.js through the firewall on private networks.
 
+To try it on one computer, use two different browsers (or a normal and a private window). Tabs of the same browser count as one device, so the newest tab takes over and the older one pauses.
+
 Production: `npm run build`, then `npm start` (serves the site and signaling on `PORT`).
 
 ## Code
 
-- `server/index.js`: signaling server (groups devices by public IP, relays messages, numbers duplicate names)
+- `server/index.js`: signaling server (groups devices by public IP, relays messages, lists each browser once even with several tabs open, numbers duplicate names)
 - `client/src/peer.js`: WebRTC connection and DataChannel
 - `client/src/transfer.js`: file and text transfer: 16 KB chunks, flow control, SHA-256 check
 - `client/src/sha256.js`: SHA-256 that hashes each chunk as it arrives, so the receiver keeps less in memory
@@ -45,3 +47,4 @@ Production: `npm run build`, then `npm start` (serves the site and signaling on 
 - `client/src/names.js`: device names ("iPad", "Windows PC") and device-type detection
 - `client/src/ui/`: transfer cards, the X-ray panel, and page helpers during transfers (screen wake lock, progress in the tab title)
 - `client/src/main.js`: UI and wiring
+- `client/public/`: logo, icons, and the web app manifest that makes the site installable

@@ -4,7 +4,7 @@
 import { connectSignaling } from './signaling.js';
 import { Peer } from './peer.js';
 import { TransferSession, MAX_FILE_SIZE } from './transfer.js';
-import { detectDeviceType, defaultName, loadCustomName, saveCustomName, tabKey } from './names.js';
+import { detectDeviceType, defaultName, loadCustomName, saveCustomName, deviceKey } from './names.js';
 import { createBatchCard, updateBatchCard, formatBytes, tagLabel, timeLabel } from './ui/transfers.js';
 import { verificationCode } from './verify.js';
 import { collectStats, describePath } from './xray.js';
@@ -17,7 +17,7 @@ const deviceType = detectDeviceType();
 let customName = loadCustomName(); // null = use the device type
 let myName = customName ?? defaultName(deviceType); // what we ask the server for
 let shownName = myName; // what the server gave us (may be numbered: "iPad 2")
-const myKey = tabKey();
+const myKey = deviceKey(); // shared by this browser's tabs, so the device is listed once
 let myId = null;
 let nearby = []; // [{ id, name, deviceType }] from the server
 const conns = new Map(); // remoteId -> Peer (peer.session = its TransferSession)
@@ -81,9 +81,22 @@ const signaling = connectSignaling({
     const dot = $('status');
     dot.className = 'dot ' + (connected ? 'on' : 'off');
     dot.title = `Signaling server: ${connected ? 'connected' : 'disconnected, retrying'}`;
-    if (!connected) log('Signaling server disconnected, retrying…');
+    if (!connected && $('replaced-banner').hidden) log('Signaling server disconnected, retrying…');
+  },
+  // Another tab (or the installed app) of this browser connected, and the
+  // server keeps only the newest. Step aside until the user taps "Use here".
+  onReplaced() {
+    $('replaced-banner').hidden = false;
+    $('status').title = 'Signaling server: in use by another tab or window';
+    log('This device is now open in another tab or window; this one is paused.');
   },
 });
+
+$('use-here').onclick = () => {
+  $('replaced-banner').hidden = true;
+  log('Taking over from the other tab or window…');
+  signaling.resume();
+};
 
 // ---------------------------------------------------------------------------
 // Peer connections (made on demand, then reused)

@@ -71,6 +71,9 @@ section { margin-bottom: 24px; }
 ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 
 .me { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+/* Theme, X-ray, and ? stay together as one row; on a narrow screen with a long
+   device name, the whole row moves under the name instead of splitting up. */
+.header-actions { display: flex; gap: 8px; flex-wrap: nowrap; }
 .icon-btn { width: 44px; padding: 0; }
 #theme-toggle, #xray-toggle { display: inline-flex; align-items: center; gap: 6px; }
 .icon { width: 18px; height: 18px; flex: none; }
@@ -165,6 +168,13 @@ textarea {
   margin-bottom: 12px;
 }
 .dialog-actions { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
+
+/* Shown when another tab/app of this browser took over the connection */
+.banner {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 12px; margin-bottom: 24px;
+  background: var(--card); border: 1px solid var(--accent); border-radius: 10px;
+}
 
 /* How it works */
 #how-dialog { max-height: calc(100vh - 32px); overflow: auto; }

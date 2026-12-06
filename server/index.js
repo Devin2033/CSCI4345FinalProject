@@ -170,13 +170,16 @@ wss.on('connection', (ws, req) => {
     if (msg.type === 'hello') {
       client.deviceType = String(msg.deviceType || 'Device').slice(0, 20);
       client.key = typeof msg.key === 'string' ? msg.key.slice(0, 64) : null;
-      // Same tab reconnecting (e.g. after sleep) while its old connection is
-      // still listed: drop the stale one so the device appears once.
+      // Same browser connecting again (another tab, the installed app, or a
+      // reconnect after sleep): newest wins, so the device appears once.
+      // Close code 4000 tells the old copy it was replaced, so it stops
+      // auto-reconnecting (otherwise two tabs would keep kicking each other off).
       for (const old of groupMembers(client.group)) {
         if (old !== client && client.key && old.key === client.key) {
-          log(`replace  ${old.id} -> ${client.id} (same tab reconnected)`);
+          log(`replace  ${old.id} -> ${client.id} (same browser connected again)`);
           clients.delete(old.id);
-          old.ws.terminate();
+          old.ws.close(4000, 'replaced');
+          setTimeout(() => old.ws.terminate(), 2000); // a dead socket may never finish closing
         }
       }
       client.name = uniqueName(client, String(msg.name || 'Device').slice(0, 40));
