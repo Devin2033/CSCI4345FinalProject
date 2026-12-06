@@ -1,6 +1,6 @@
 # Sources
 
-Running list for the report's citations (IEEE style). Add sources as they're used.
+Running list for the report's citations (IEEE style).
 
 ## Standards
 
@@ -20,6 +20,8 @@ Running list for the report's citations (IEEE style). Add sources as they're use
 - W3C, "Identifiers for WebRTC's Statistics API," https://www.w3.org/TR/webrtc-stats/. Candidate-pair, transport, and candidate stats fields.
 - E. Rescorla, "WebRTC Security Architecture," RFC 8827, Jan. 2021. DTLS fingerprints in SDP and the signaling-server MITM risk behind the verification codes.
 - ws (Node.js WebSocket library), https://github.com/websockets/ws. Used for the signaling server and ping/pong keepalive.
+- MDN Web Docs, "Screen Wake Lock API," https://developer.mozilla.org/en-US/docs/Web/API/Screen_Wake_Lock_API. Used to keep the screen on during transfers (`ui/activity.js`).
+- MDN Web Docs, "Web application manifest," https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps/Manifest. Used to make the site installable (`client/public/manifest.webmanifest`).
 - Vite, https://vite.dev. Used for the dev server, HTTPS dev certificate (`@vitejs/plugin-basic-ssl`), WebSocket proxy, and build.
 
 ## Course
