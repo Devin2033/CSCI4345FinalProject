@@ -4,6 +4,15 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Cross-Device Drop</title>
+    <!-- Favicon + installable web app. The manifest lets Chrome/Edge (Android,
+         Windows, Mac) offer "Install app"; Safari uses Share > Add to Home Screen. -->
+    <link rel="icon" href="/favicon.ico" sizes="48x48" />
+    <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <meta name="apple-mobile-web-app-title" content="CrossDrop" />
+    <meta name="theme-color" content="#f6f7f9" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#15171a" media="(prefers-color-scheme: dark)" />
     <script>
       // Apply the saved theme before the page draws, so it doesn't flash.
       try {
@@ -15,12 +24,13 @@
   </head>
   <body>
     <header>
-      <h1>Cross-Device Drop</h1>
+      <h1><img class="logo" src="/icon.svg" width="28" height="28" alt="" />Cross-Device Drop</h1>
       <div class="me">
         <span id="status" class="dot" title="Signaling server: connecting"></span>
         <button id="my-name" class="link" title="Tap to rename">…</button>
         <button id="theme-toggle" type="button" title="Theme: tap to switch between automatic, light, and dark">Auto</button>
-        <button id="xray-toggle" type="button" aria-pressed="false" title="Show what the network connection is doing">X-ray</button>
+        <button id="xray-toggle" type="button" aria-pressed="false" title="Show what the network connection is doing"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12h4l3-7 5 14 3-7h5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>X-ray</span></button>
+        <button id="how-toggle" type="button" class="icon-btn" title="How it works" aria-label="How it works"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6v.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="17.2" r="1.2" fill="currentColor"/></svg></button>
       </div>
     </header>
 
@@ -75,6 +85,42 @@
           <button value="cancel" type="submit">Cancel</button>
           <button value="send" type="submit" class="primary">Send</button>
         </div>
+      </form>
+    </dialog>
+
+    <dialog id="how-dialog" aria-labelledby="how-title">
+      <h3 id="how-title" tabindex="-1" autofocus>How it works</h3>
+      <p class="how-lead">The server only introduces your devices. Your files go straight from one device to the other.</p>
+      <svg class="how-diagram" viewBox="0 0 320 170" role="img" aria-label="Both devices connect to the signaling server; the file travels directly between the devices">
+        <rect class="d-box" x="95" y="6" width="130" height="36" rx="8" />
+        <text class="d-label" x="160" y="22">Signaling server</text>
+        <text class="d-sub" x="160" y="35">introductions only</text>
+        <line class="d-dash" x1="125" y1="42" x2="62" y2="112" />
+        <line class="d-dash" x1="195" y1="42" x2="258" y2="112" />
+        <text class="d-sub" x="64" y="72">offer, answer,</text>
+        <text class="d-sub" x="64" y="84">addresses</text>
+        <text class="d-sub" x="256" y="78">WebSocket</text>
+        <rect class="d-box" x="10" y="112" width="96" height="40" rx="8" />
+        <text class="d-label" x="58" y="136">Your phone</text>
+        <rect class="d-box" x="214" y="112" width="96" height="40" rx="8" />
+        <text class="d-label" x="262" y="136">Your PC</text>
+        <line class="d-file" x1="112" y1="132" x2="200" y2="132" />
+        <path class="d-head" d="M198 126 L208 132 L198 138 Z" />
+        <text class="d-file-label" x="157" y="124">your file</text>
+        <text class="d-sub" x="157" y="150">direct (P2P)</text>
+      </svg>
+      <ol class="how-steps">
+        <li><b>Find.</b> Each device connects <i>out</i> to the server (your router blocks incoming connections). Devices with the same public IP are on the same network, so they see each other.</li>
+        <li><b>Introduce.</b> The sender makes an <i>offer</i>, the receiver <i>answers</i>. The server passes these along but never sees your files.</li>
+        <li><b>Find a path (ICE).</b> Both devices swap possible addresses: their local one, and their public one learned from a STUN server. They test them and keep the best. On the same Wi-Fi that's the direct local path.</li>
+        <li><b>Lock it.</b> The link is encrypted with DTLS. The 🔒 words come from both devices' encryption keys: the same words on both screens means no one is in the middle.</li>
+        <li><b>Send.</b> The file goes in 16 KB chunks over a WebRTC DataChannel, pausing when the send buffer fills (flow control).</li>
+        <li><b>Check.</b> The receiver computes the file's SHA-256 fingerprint and compares it with the sender's. A match shows ✓ Verified.</li>
+      </ol>
+      <p class="how-stack">app → DataChannel (SCTP) → DTLS → UDP → IP → Wi-Fi</p>
+      <p class="hint small">Turn on X-ray to watch the path, round-trip time, and speed live.</p>
+      <form method="dialog" class="dialog-actions">
+        <button type="submit" class="primary">Got it</button>
       </form>
     </dialog>
 

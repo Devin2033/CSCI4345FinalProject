@@ -62,15 +62,17 @@ header {
   padding: 12px 16px;
   border-bottom: 1px solid var(--border);
 }
-h1 { font-size: 1.2rem; margin: 0; }
+h1 { font-size: 1.2rem; margin: 0; display: flex; align-items: center; gap: 8px; }
+.logo { width: 28px; height: 28px; flex: none; }
 h2 { font-size: 1rem; margin: 0 0 8px; color: var(--muted); }
 h3 { font-size: 1.05rem; margin: 0 0 12px; }
 main { max-width: 720px; margin: 0 auto; padding: 16px; }
 section { margin-bottom: 24px; }
 ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 
-.me { display: flex; align-items: center; gap: 8px; }
-#theme-toggle { display: inline-flex; align-items: center; gap: 6px; }
+.me { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.icon-btn { width: 44px; padding: 0; }
+#theme-toggle, #xray-toggle { display: inline-flex; align-items: center; gap: 6px; }
 .icon { width: 18px; height: 18px; flex: none; }
 .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--muted); }
 .dot.on { background: var(--ok); }
@@ -163,6 +165,23 @@ textarea {
   margin-bottom: 12px;
 }
 .dialog-actions { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
+
+/* How it works */
+#how-dialog { max-height: calc(100vh - 32px); overflow: auto; }
+#how-title:focus { outline: none; }
+.how-lead { margin: 0 0 12px; }
+.how-diagram { display: block; width: 100%; max-width: 420px; margin: 0 auto 8px; }
+.how-diagram .d-box { fill: var(--bg); stroke: var(--border); stroke-width: 1.5; }
+.how-diagram text { text-anchor: middle; font-family: system-ui, sans-serif; }
+.how-diagram .d-label { fill: var(--fg); font-size: 11px; font-weight: 600; }
+.how-diagram .d-sub { fill: var(--muted); font-size: 9px; }
+.how-diagram .d-dash { stroke: var(--muted); stroke-width: 1.5; stroke-dasharray: 4 3; }
+.how-diagram .d-file { stroke: var(--accent); stroke-width: 4; stroke-linecap: round; }
+.how-diagram .d-head { fill: var(--accent); stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; }
+.how-diagram .d-file-label { fill: var(--accent); font-size: 10px; font-weight: 700; }
+.how-steps { list-style: decimal; display: block; padding-left: 22px; margin: 0 0 12px; font-size: 0.92rem; }
+.how-steps li { margin-bottom: 6px; }
+.how-stack { font: 0.8rem ui-monospace, Consolas, monospace; padding: 8px; border-radius: 8px; background: var(--bg); border: 1px solid var(--border); overflow-wrap: anywhere; }
 
 .visually-hidden { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
 

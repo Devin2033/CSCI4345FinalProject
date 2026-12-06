@@ -9,6 +9,7 @@ import { createBatchCard, updateBatchCard, formatBytes, tagLabel, timeLabel } fr
 import { verificationCode } from './verify.js';
 import { collectStats, describePath } from './xray.js';
 import { XrayPeerPanel } from './ui/xray-panel.js';
+import { updateActivity, alertIncoming } from './ui/activity.js';
 
 const CONNECT_TIMEOUT_MS = 20_000;
 
@@ -256,6 +257,7 @@ const offerQueue = []; // offers wait here so two senders don't overwrite each o
 
 function queueOffer(remoteId, session, offer) {
   offerQueue.push({ remoteId, session, offer });
+  alertIncoming(`📥 ${nameOf(remoteId)} is sending files`);
   showNextOffer();
 }
 
@@ -317,6 +319,7 @@ $('offer-dialog').addEventListener('cancel', (e) => {
 function showReceivedText(remoteId, content) {
   log(`[${nameOf(remoteId)}] received text (${content.length} chars)`);
   addTextCard('in', remoteId, content);
+  alertIncoming(`💬 Text from ${nameOf(remoteId)}`);
 }
 
 // Text cards share the Transfers feed with file cards (same SENT/RECEIVED tags).
@@ -495,6 +498,7 @@ function flushTransfers() {
   frameQueued = false;
   for (const batch of dirty) updateBatchCard(batch.li, batch, nameOf(batch.peerId));
   dirty.clear();
+  updateActivity([...batches.values()].flatMap((b) => b.items)); // wake lock, title %, leave warning
 }
 
 // Send a batch's failed files again, from the start (no partial resume).
@@ -635,6 +639,12 @@ $('xray-copy').onclick = async () => {
 };
 
 $('xray-toggle').onclick = () => setXray($('xray').hidden);
+
+// "How it works" explainer (static content in index.html).
+$('how-toggle').onclick = () => $('how-dialog').showModal();
+$('how-dialog').addEventListener('click', (e) => {
+  if (e.target === $('how-dialog')) $('how-dialog').close(); // tap outside to close
+});
 
 // Theme: Auto (follow the device) -> Light -> Dark. Lets screenshots match.
 const THEMES = ['auto', 'light', 'dark'];

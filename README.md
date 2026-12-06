@@ -4,7 +4,7 @@ Final project for CSCI 4345 Computer Networks.
 
 A browser app for sending files and text between Windows, macOS, Android, and iOS (iPhone and iPad) on the same Wi-Fi. No install, no account, no cloud upload.
 
-**Live demo:** https://crossdrop-gwjb.onrender.com (first load may take up to a minute). Open it on two devices on the same Wi-Fi.
+**Live demo:** https://crossdrop-gwjb.onrender.com (first load may take up to a minute). Open it on two devices on the same Wi-Fi. To use it like an app, choose **Install app** in Chrome or Edge, or **Share → Add to Home Screen** in Safari.
 
 ## How it works
 
@@ -43,5 +43,5 @@ Production: `npm run build`, then `npm start` (serves the site and signaling on 
 - `client/src/xray.js`: connection stats for the X-ray panel
 - `client/src/signaling.js`: WebSocket client, with a heartbeat that reconnects after a device sleeps
 - `client/src/names.js`: device names ("iPad", "Windows PC") and device-type detection
-- `client/src/ui/`: transfer cards and the X-ray panel
+- `client/src/ui/`: transfer cards, the X-ray panel, and page helpers during transfers (screen wake lock, progress in the tab title)
 - `client/src/main.js`: UI and wiring
