@@ -19,9 +19,9 @@ A small Node.js WebSocket server introduces devices on the same network and rela
 - **Integrity and packet analysis.** SHA-256 checks the received file. Wireshark shows the connection setup and encrypted traffic between devices. The in-app X-ray panel shows ICE candidates, the chosen path, RTT, throughput, and the send buffer.
 - **Diffie-Hellman's MITM loophole.** Both devices turn their DTLS certificate fingerprints into four verification words. Matching words mean no one is in the middle, like checking an SSH host key.
 
-## Run it
+## Run it locally
 
-Requires Node.js 20+.
+Not needed to try the app: the live demo above needs no setup. To run your own copy (requires Node.js 20+):
 
 ```sh
 npm run setup        # install dependencies
